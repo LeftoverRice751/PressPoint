@@ -18,6 +18,7 @@ produced it. An admin's approval is the important half.
 from datetime import datetime
 
 from app.models.Notification import Notification
+from app.services import DashboardBroadcast
 
 
 #: Newest-first slice the bell dropdown renders. The bell is a recent-activity
@@ -33,7 +34,7 @@ def notify(user_id, kind, title, message=None, link=None):
         return None
 
     try:
-        return Notification.create(
+        row = Notification.create(
             user_id=user_id,
             type=kind,
             title=title,
@@ -42,6 +43,11 @@ def notify(user_id, kind, title, message=None, link=None):
         )
     except Exception:
         return None
+
+    # The recipient's open tabs update their bell now rather than on the next
+    # poll. A signal only: the count is re-read through /gears/dashboard/stamps.
+    DashboardBroadcast.changed("notifications", user_ids=[user_id])
+    return row
 
 
 def unread_count(user_id):

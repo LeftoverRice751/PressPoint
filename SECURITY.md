@@ -98,6 +98,10 @@ Visitor ──HTTPS──▶ Cloudflare ──tunnel (cloudflared, same host)─
   - `frame-ancestors 'self'`
   - `form-action 'self'`
   - only two allowed script CDNs (cdnjs, Pusher)
+  - CMS realtime runs on **private** Pusher channels.
+    - Each subscription is signed by `POST /gears/realtime/auth`, which is signed-in only and throttled. It checks role or id through `DashboardBroadcast.may_subscribe`, never Masonite's `Broadcast.routes()`, which signs anything for anyone.
+    - Events carry section names only. The rows come from role-checked fragment routes.
+    - Delivery failures are logged by exception class and HTTP status only, because the Pusher REST URL carries the request signature.
 - **CORS on `api/*`:** `GET` only, from our own origin, no credentials (`config/security.py`).
 
 ### Edge (nginx, `deploy/nginx-presspoint.conf`)

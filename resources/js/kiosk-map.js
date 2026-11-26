@@ -22,6 +22,8 @@
  */
 import { cumulativeFromPixels } from './route-maneuvers.mjs';
 import { partialPath, demoPhase, drawDurationFor, markerPresence } from './route-demo.mjs';
+import { requestRouteSession, messageFor, describe as describeHandoff } from './route-handoff.mjs';
+import { renderQr as drawQr } from './kiosk-qr.mjs';
 
 document.addEventListener('DOMContentLoaded', () => {
     // ── 1. Constants + state ──────────────────────────────────────
@@ -146,9 +148,15 @@ document.addEventListener('DOMContentLoaded', () => {
      * cookie. GET /kiosk/csrf is no-store and bypassed by the worker, so it is
      * always the current token; see WelcomeController.csrf.
      *
-     * Fetched once at boot and held, rather than per POST, because the token
-     * IS the session id and does not rotate. `latest` starts as the meta value
-     * so a deep-linked page is correct before the fetch even resolves.
+     * The token IS the session id, and it does rotate. InvalidCSRFTokenHandler
+     * deletes SESSID on any CSRF failure anywhere on the origin, and a cookie
+     * that fails decryption is reissued too. This used to be fetched once at
+     * boot and held, so a long-lived kiosk page went on posting a dead token:
+     * every Show Route got "Phone link unavailable" until a reload. Now it is
+     * refreshed at boot, whenever the page is shown again, and right before
+     * each route-session POST (route-handoff.mjs, which also retries once after
+     * a CSRF refusal). `latest` starts as the meta value, so a deep-linked page
+     * is correct before the first fetch even resolves.
      */
     let latestCsrfToken =
         document.querySelector('meta[name="csrf-token"]')?.content || '';
@@ -171,6 +179,14 @@ document.addEventListener('DOMContentLoaded', () => {
             });
 
     refreshCsrfToken();
+    // A kiosk frame that comes back from the bfcache, or is shown again after
+    // the attract screen, may have outlived its session.
+    window.addEventListener('pageshow', (event) => {
+        if (event.persisted) refreshCsrfToken();
+    });
+    document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible') refreshCsrfToken();
+    });
 
     // ── 4. Search index ───────────────────────────────────────────
 
@@ -939,16 +955,9 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // ── 9. QR handoff ─────────────────────────────────────────────
 
-    const renderQr = (url) => {
-        // qrcodejs appends children; clear any prior code first.
-        dom.qrCanvas.innerHTML = '';
-        new QRCode(dom.qrCanvas, {
-            text: url,
-            width: QR_SIZE_PX,
-            height: QR_SIZE_PX,
-            correctLevel: QRCode.CorrectLevel.M,
-        });
-    };
+    // The bundled `qrcode` package (kiosk-qr.mjs), not the cdnjs qrcodejs global
+    // this page used to load: no third-party request, cached with this bundle.
+    const renderQr = (url) => drawQr(dom.qrCanvas, url, { size: QR_SIZE_PX });
 
     const setQrStatus = (text, isError = false) => {
         if (!dom.qrStatus) return;
@@ -973,34 +982,37 @@ document.addEventListener('DOMContentLoaded', () => {
         showQrView();
         startRouteDemo(destination);
 
-        const unavailable = () => {
+        // Each failure says which half broke: the route session (server, CSRF,
+        // throttle, network) or drawing the code. The log names the kind and the
+        // HTTP status only. The qr_url carries the route token, so it never
+        // reaches the console.
+        const fail = (result) => {
+            console.error('[kiosk-map] phone handoff failed:', describeHandoff(result));
+            // A late answer for a building the visitor has since left.
             if (state.selected !== destination) return;
-            setQrStatus('Phone link unavailable — follow the route on screen', true);
+            setQrStatus(messageFor(result.kind), true);
         };
 
-        fetch('/api/route-sessions', {
-            method: 'POST',
-            headers: {
-                'Content-Type': 'application/json',
-                'X-CSRF-TOKEN': csrfToken(),
-            },
-            body: JSON.stringify({ destination_id: state.selected.id }),
+        requestRouteSession({
+            fetchImpl: (url, init) => fetch(url, init),
+            getToken: csrfToken,
+            refreshToken: refreshCsrfToken,
+            destinationId: destination.id,
+            origin: window.location.origin,
         })
-            .then((response) => response.json())
-            .then((body) => {
-                // A late answer for a building the visitor has since left.
-                if (state.selected !== destination) return;
-                if (!body || !body.qr_url) {
-                    console.error('Failed to create route session:', body);
-                    unavailable();
-                    return;
-                }
-                renderQr(body.qr_url);
-                setQrStatus('');
+            .then((session) => {
+                if (state.selected !== destination) return null;
+                if (!session.ok) return fail(session);
+                return renderQr(session.qrUrl).then((drawn) => {
+                    if (state.selected !== destination) return;
+                    if (!drawn.ok) return fail(drawn);
+                    setQrStatus('');
+                });
             })
             .catch((error) => {
-                console.error('Route session request failed:', error);
-                unavailable();
+                // Neither helper rejects, so this is a bug in the code above.
+                console.error('[kiosk-map] phone handoff crashed:', error && error.name);
+                fail({ ok: false, kind: 'network' });
             });
     };
 

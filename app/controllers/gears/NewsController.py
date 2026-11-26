@@ -20,6 +20,7 @@ from app.services import (
     PostLibrary,
     Posts,
 )
+from app.services import DashboardBroadcast
 from app.services.KioskBroadcast import pusher_configured as _pusher_configured  # noqa: F401
 from app.services.FileVerificationService import FileVerificationService
 from app.services.AjaxResponses import wants_json, json_success, json_errors
@@ -396,7 +397,9 @@ class NewsController(Controller):
 
         Cache.forget(_NEWS_CACHE_KEY)
         # Forgetting the cache and telling the kiosk are the same fact; always do both.
-        KioskBroadcast.section_changed("latest-news")
+        KioskBroadcast.section_changed("latest-news", reveal=publishing)
+        # And every open CMS tab that lists it. Best-effort and off-thread, like the above.
+        DashboardBroadcast.post_changed(getattr(saved, "author_id", None))
 
         if is_ajax:
             try:
@@ -438,6 +441,11 @@ class NewsController(Controller):
             return _err(["Could not duplicate the post. Please try again."], status=500)
 
         # A draft is never public, so the kiosk cache and broadcast stay untouched.
+        # The CMS still hears of it: the copy lands in the author's library (other
+        # tabs of theirs) and in the editors' overview list.
+        DashboardBroadcast.changed(
+            "post-library", "editor-overview", user_ids=[getattr(copy, "author_id", None)]
+        )
         if is_ajax:
             try:
                 disk = StorageFacade.disk("public")
@@ -487,6 +495,7 @@ class NewsController(Controller):
 
         Cache.forget(_NEWS_CACHE_KEY)
         KioskBroadcast.section_changed("latest-news")
+        DashboardBroadcast.post_changed(getattr(record, "author_id", None))
 
         if is_ajax:
             return json_success(response, payload={"id": request.param("id")}, messages=["Post deleted."])

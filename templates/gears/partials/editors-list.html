@@ -1,0 +1,41 @@
+{#
+    The admin console's editor accounts table. Included by admin-console.html
+    and re-rendered alone by DashboardController.fragment("editors").
+    Context: DashboardContext.editors_context().
+#}
+        <div class="table-responsive">
+          <table class="events-table events-table--compact" aria-label="Editor accounts">
+            <thead>
+              <tr>
+                <th scope="col">Editor</th>
+                <th scope="col">Email</th>
+                <th scope="col">Remove</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for user in users %}
+              <tr>
+                <td>{{ display_name(user) }}</td>
+                <td>{{ user.email }}</td>
+                <td>
+                  <form action="{{ route('users.destroy', {'id': user.id}, False) }}" method="post" class="admin-remove-form">
+                    {{ csrf_field | safe }}
+                    <input type="hidden" name="__method" value="DELETE">
+                    <button type="submit" class="ghost-button ghost-button--danger"
+                            data-confirm="They lose access to the composer immediately. Stories they wrote stay published."
+                            data-confirm-title="Remove {{ display_name(user) }}?"
+                            data-confirm-label="Remove"
+                            data-confirm-cancel="Keep">Remove</button>
+                  </form>
+                </td>
+              </tr>
+              {% else %}
+              <tr>
+                <td colspan="3" class="empty-state empty-state--embedded">
+                  No editor accounts yet. Create one to let someone start writing.
+                </td>
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>

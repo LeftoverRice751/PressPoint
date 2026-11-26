@@ -175,7 +175,10 @@ class SectionsTestCase(TestCase):
         self.assertIn("post-library", DC.FRAGMENTS)
         self.assertIn("post-library", DC.STAMP_MODELS)
         self.assertEqual(DC._USER_SCOPED_SECTIONS, {"post-library"})
-        self.assertEqual(set(DC.FRAGMENTS), set(DC.STAMP_MODELS))
+        # Every fragment has a stamp; the only stamps without a fragment are the
+        # notice-only sections, which are never swapped (see NOTICE_SECTIONS).
+        self.assertEqual(set(DC.FRAGMENTS) | DC.NOTICE_SECTIONS, set(DC.STAMP_MODELS))
+        self.assertFalse(set(DC.FRAGMENTS) & DC.NOTICE_SECTIONS)
 
     def test_fragment_returns_only_the_callers_posts(self):
         request = Mock()

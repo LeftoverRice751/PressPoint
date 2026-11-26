@@ -84,7 +84,7 @@ test('EVICT never touches another origin', async () => {
 
 test('EVICT for an unknown section is a no-op', async () => {
   const { store, message } = boot(SEED);
-  await message({ type: 'EVICT', section: 'org-chart' });
+  await message({ type: 'EVICT', section: 'campus-map' });
   assert.equal(store.size, SEED.length);
 });
 
@@ -92,4 +92,12 @@ test('EVICT with no section is a no-op', async () => {
   const { store, message } = boot(SEED);
   await message({ type: 'EVICT' });
   assert.equal(store.size, SEED.length);
+});
+
+test('EVICT org-chart and virtual-tour drop their documents and nothing else', async () => {
+  const mine = [`${ORIGIN}/kiosk/embed/org-board`, `${ORIGIN}/kiosk/embed/virtual-tour`, `${ORIGIN}/api/tour-scenes`];
+  const { store, message } = boot([...SEED, ...mine]);
+  await message({ type: 'EVICT', section: 'org-chart' });
+  await message({ type: 'EVICT', section: 'virtual-tour' });
+  assert.deepEqual([...store.keys()], SEED);
 });

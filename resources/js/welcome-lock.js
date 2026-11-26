@@ -50,7 +50,12 @@
         return;
       }
 
-      var pusher = new Pusher(pusherKey, { cluster: cluster });
+      var pusher = new Pusher(pusherKey, {
+        cluster: cluster,
+        // See pusherOptions() in welcome-screen.js.
+        activityTimeout: 25000,
+        pongTimeout: 8000
+      });
       var channel = pusher.subscribe('kiosk-channel');
 
       channel.bind('app.events.LockKioskEvent', function (data) {

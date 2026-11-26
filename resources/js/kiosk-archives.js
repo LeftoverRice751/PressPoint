@@ -23,6 +23,7 @@ import {
   A11y,
   Manipulation, // provides appendSlide/removeAllSlides used by applyFilter
 } from 'swiper/modules';
+import { renderQr } from './kiosk-qr.mjs';
 
 /*
  * 120px is the floor that still scans at kiosk arm's length (~50cm) for a URL
@@ -283,9 +284,10 @@ document.addEventListener('DOMContentLoaded', () => {
 
   // ── Phone handoff QR ────────────────────────────────────
   /*
-   * Draws the /m/archives QR with the global QRCode from the qrcodejs CDN
-   * script in the template -- the same library and load path the campus-map
-   * page uses for its route handoff.
+   * Draws the /m/archives QR with the bundled `qrcode` package (kiosk-qr.mjs),
+   * the same renderer the campus map's route handoff uses. It used to be the
+   * qrcodejs global from cdnjs, a third-party request on an offline-minded
+   * terminal.
    *
    * The strip ships `hidden` and is only revealed once a code has actually
    * been drawn. That ordering is deliberate: this is an unattended public
@@ -299,25 +301,19 @@ document.addEventListener('DOMContentLoaded', () => {
     const mount = strip.querySelector('[data-archive-qr]');
     const url = mount ? (mount.dataset.qrUrl || '').trim() : '';
 
-    if (!mount || !url || typeof window.QRCode === 'undefined') {
+    if (!mount || !url) {
       strip.remove();
       return;
     }
 
-    try {
-      mount.innerHTML = ''; // qrcodejs appends; never stack two codes
-      new window.QRCode(mount, {
-        text: url,
-        width: QR_SIZE_PX,
-        height: QR_SIZE_PX,
-        // M tolerates the kiosk's glass glare and a phone held at an angle
-        // without inflating the module count the way H would.
-        correctLevel: window.QRCode.CorrectLevel.M,
-      });
-      strip.hidden = false;
-    } catch (error) {
-      strip.remove();
-    }
+    renderQr(mount, url, { size: QR_SIZE_PX }).then((drawn) => {
+      if (drawn.ok) {
+        strip.hidden = false;
+      } else {
+        console.error('[kiosk-archives] handoff QR not drawn:', drawn.kind);
+        strip.remove();
+      }
+    });
   }
 
   renderHandoffQr();

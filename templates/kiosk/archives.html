@@ -33,7 +33,7 @@
   >
     {#
       Phone handoff. The strip removes itself when the QR cannot be drawn
-      (missing URL, or the qrcodejs CDN unreachable) -- see kiosk-archives.js.
+      (missing URL, or the bundled renderer failing) -- see kiosk-archives.js.
       An empty white box on a public screen is worse than no invitation.
     #}
     {% if mobile_archives_url %}
@@ -180,7 +180,6 @@
     {% include 'kiosk/partials/_archive-reader.html' %}
   </div>
 
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
   <script src="{{ asset_url('js/kiosk-archives.js') }}" defer></script>
   <script src="{{ asset_url('js/kiosk-archive-book.js') }}" defer></script>
   {% include 'partials/kiosk-frame.html' %}

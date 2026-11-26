@@ -138,6 +138,8 @@ const EVICT_SECTIONS = {
   'latest-news':   { document: '/kiosk/embed/latest-news',   media: '/storage/news/' },
   'about-lspu':    { document: '/kiosk/embed/about-lspu',    media: '/storage/About/' },
   'gears-archive': { document: '/kiosk/embed/gears-archive', media: '/storage/Archives/covers/' },
+  'org-chart':     { document: '/kiosk/embed/org-board',     media: '/storage/org-board/' },
+  'virtual-tour':  { document: '/kiosk/embed/virtual-tour',  media: '/api/tour-scenes' },
 };
 
 // Immutable per build (/assets/ carries ?v=<mtime>) or per deploy. A published
@@ -343,7 +345,7 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Cross-origin (the cdnjs qrcode build, the Pusher client) is only served
+  // Cross-origin (the Pusher client) is only served
   // from cache if PRECACHE happened to store it; otherwise it passes straight
   // through. Everything else on the origin — the dashboard, auth, /m/ — is
   // none of this worker's business.

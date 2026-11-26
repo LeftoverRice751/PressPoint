@@ -19,13 +19,15 @@
  *   2. Reload conditionally. Unattended (attract screen showing): reload now.
  *      A visitor mid-read: remember the section as dirty and flush when the
  *      attract screen next appears, which is at most KIOSK_IDLE_TIMEOUT after
- *      their last touch. Nobody ever has the page pulled out from under them.
+ *      their last touch. Latest News and the Org Board (LIVE_IN_USE) do not wait
+ *      that long: they reload once QUIET_MS pass without a touch. The others
+ *      hold a place worth keeping (a page, the hymn, a panorama), so they wait.
  *
  * Two frames exist and the attract one is the visible one. ATTRACT_SRC is the
  * news embed, so a latest-news event while the NEWSLETTER attract is showing
  * must also re-src that iframe -- that is what a passer-by is looking at. An
- * idle VIDEO is never disturbed; only the hidden content frame refreshes
- * behind it.
+ * idle VIDEO is interrupted only by an event carrying `reveal` (a post was
+ * published); draft saves and submissions refresh the content frame behind it.
  *
  * The stamp is a server millisecond timestamp. An event not newer than the
  * last applied for its section is ignored. Bursts (a multi-step save emits
@@ -35,7 +37,9 @@
 (function () {
   'use strict';
 
-  var SECTIONS = ['latest-news', 'about-lspu', 'gears-archive'];
+  var SECTIONS = ['latest-news', 'about-lspu', 'gears-archive', 'org-chart', 'virtual-tour'];
+  var LIVE_IN_USE = ['latest-news', 'org-chart'];
+  var QUIET_MS = 5000;
   var DEBOUNCE_MS = 750;
   var CATCHUP_COOLDOWN_MS = 60000;
 
@@ -47,6 +51,8 @@
     var lastStamp = {};   // section -> last stamp applied
     var pending = {};     // section -> debounce timer id
     var dirty = {};       // section -> true, awaiting the next attract
+    var reveal = {};      // section -> true, a publish inside the debounce
+    var quiet = {};       // section -> timer id, awaiting QUIET_MS untouched
 
     function safe(fn) {
       // A public terminal never shows plumbing failures. Every effect is
@@ -56,14 +62,37 @@
 
     function apply(section) {
       delete pending[section];
+      var published = reveal[section];
+      delete reveal[section];
       if (!safe(deps.isAttract)) {
         dirty[section] = true;
+        if (LIVE_IN_USE.indexOf(section) !== -1) whenQuiet(section);
         return;
       }
-      if (section === 'latest-news' && safe(deps.attractMode) === 'newsletter') {
-        safe(function () { deps.reloadAttract(); });
+      if (section === 'latest-news') {
+        var mode = safe(deps.attractMode);
+        if (mode === 'newsletter') safe(function () { deps.reloadAttract(); });
+        else if (mode === 'video' && published && deps.previewNews) {
+          safe(function () { deps.previewNews(); });
+        }
       }
       safe(function () { deps.reloadContent(section); });
+    }
+
+    function whenQuiet(section) {
+      if (!deps.quietMs) return;
+      if (quiet[section] !== undefined) clearTimer(quiet[section]);
+      delete quiet[section];
+      // onAttract may have flushed it, or the attract screen owns it now.
+      if (!dirty[section] || safe(deps.isAttract)) return;
+      var still = safe(deps.quietMs);
+      if (!(still >= QUIET_MS)) {
+        quiet[section] = setTimer(function () { whenQuiet(section); }, QUIET_MS - (still || 0));
+        return;
+      }
+      // False means it is not on screen: its next visit is fresh, so stop here
+      // and leave it dirty for attract.
+      if (safe(function () { return deps.reloadContent(section); })) delete dirty[section];
     }
 
     function onEvent(payload) {
@@ -74,6 +103,7 @@
       if (typeof stamp !== 'number' || !isFinite(stamp)) return;
       if (lastStamp[section] !== undefined && stamp <= lastStamp[section]) return;
       lastStamp[section] = stamp;
+      if (payload.reveal === true) reveal[section] = true;
 
       safe(function () { deps.evict(section); });
 
@@ -107,7 +137,7 @@
      * just loaded fresh, so there is nothing to catch up on.
      *
      * Rate-limited because campus Wi-Fi can flap for seconds at a time and
-     * each catch-up throws away all three sections' cached media. A drop
+     * each catch-up throws away every section's cached media. A drop
      * inside the cooldown may still have lost a broadcast, though, so it is
      * owed one trailing catch-up when the cooldown ends rather than dropped.
      */

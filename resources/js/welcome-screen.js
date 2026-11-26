@@ -105,7 +105,11 @@ document.addEventListener("DOMContentLoaded", () => {
   // to a self-hosted Pusher-protocol server (Soketi) through nginx, with TLS
   // terminating there -- so forceTLS follows the page's own scheme.
   function pusherOptions() {
-    const options = { cluster };
+    // Ping after 25s of quiet. The default is 120s, but a quiet socket can be
+    // dropped by the network after about 60s with neither end told, so every
+    // broadcast in between was lost. Pongs this late also mean a dead socket is
+    // noticed, reconnected and caught up within about 33s.
+    const options = { cluster, activityTimeout: 25000, pongTimeout: 8000 };
     if (pusherHost) {
       options.wsHost = pusherHost;
       options.wsPort = Number(pusherPort) || 80;
@@ -578,7 +582,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
   // Which attract is on screen. kiosk-live.js needs to know, because a
   // latest-news event has to re-src the newsletter iframe (the thing a
-  // passer-by is looking at) but must never interrupt the idle video.
+  // passer-by is looking at), and only a published post interrupts the video.
   let attractMode = null; // 'video' | 'newsletter' | null
 
   function evictSection(section) {
@@ -593,8 +597,40 @@ document.addEventListener("DOMContentLoaded", () => {
     return window.__kioskContent.reload(section);
   }
 
+  // How long a newly published post holds the screen before the idle video
+  // comes back.
+  const NEWS_PREVIEW_MS = 60 * 1000;
+  let newsPreviewTimer = null;
+  let lastActivity = Date.now();
+
   function reloadAttractFrame() {
     if (attractIframe) attractIframe.setAttribute("src", ATTRACT_SRC);
+    // Another post landed mid-preview; it gets its full time too.
+    if (newsPreviewTimer) armNewsPreviewEnd();
+  }
+
+  function armNewsPreviewEnd() {
+    if (newsPreviewTimer) window.clearTimeout(newsPreviewTimer);
+    newsPreviewTimer = window.setTimeout(endNewsPreview, NEWS_PREVIEW_MS);
+  }
+
+  function previewNews() {
+    if (!attractShowing || attractMode !== "video") return;
+    if (!showNewsletterAttract()) return;
+    // The stage sits above the attract overlay, so the video has to go.
+    if (typeof window.__kioskCloseVideo === "function") window.__kioskCloseVideo();
+    attractMode = "newsletter";
+    armNewsPreviewEnd();
+  }
+
+  function endNewsPreview() {
+    newsPreviewTimer = null;
+    if (!attractShowing || attractMode !== "newsletter") return;
+    // The video was unflagged meanwhile: the news is the attract screen now.
+    if (!idleVideoSrc || typeof window.__kioskPlaySrc !== "function") return;
+    attractMode = "video";
+    if (attractEl) attractEl.hidden = true;
+    window.__kioskPlaySrc(idleVideoSrc, idleVideoTitle, true, true);
   }
 
   // Absent in the node test harnesses (no kiosk-live.js loaded), and then
@@ -605,6 +641,8 @@ document.addEventListener("DOMContentLoaded", () => {
           evict: evictSection,
           reloadContent: reloadContentFrame,
           reloadAttract: reloadAttractFrame,
+          previewNews,
+          quietMs: () => Date.now() - lastActivity,
           isAttract: () => attractShowing,
           attractMode: () => attractMode,
           onCatchUp: loadFlashArticles,
@@ -812,6 +850,10 @@ document.addEventListener("DOMContentLoaded", () => {
   function stopIdleAttract() {
     attractShowing = false;
     attractMode = null;
+    if (newsPreviewTimer) {
+      window.clearTimeout(newsPreviewTimer);
+      newsPreviewTimer = null;
+    }
     document.body.classList.remove("kiosk-idle-active");
     // Close BOTH paths unconditionally, not just the one we think is open.
     // The bfcache re-arm below calls this blind on restore, and a mode that
@@ -879,6 +921,7 @@ document.addEventListener("DOMContentLoaded", () => {
   }
 
   function onUserActivity(e) {
+    lastActivity = Date.now();
     if (attractShowing) {
       if (e && typeof e.stopPropagation === "function") {
         e.stopPropagation();
@@ -914,6 +957,7 @@ document.addEventListener("DOMContentLoaded", () => {
   // document instead, and letting a message dismiss the overlay would fight
   // the click-swallowing that keeps the wake tap from also activating a card.
   document.addEventListener("kiosk-content:activity", () => {
+    lastActivity = Date.now();
     if (attractShowing) return;
     startIdleCountdown();
   });

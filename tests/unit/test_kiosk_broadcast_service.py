@@ -14,6 +14,24 @@ class KioskBroadcastServiceTestCase(TestCase):
         self.assertTrue(sent)
         deliver.assert_called_once_with({"section": "latest-news", "stamp": 1_700_000_000_123})
 
+    def test_reveal_rides_the_payload_only_when_asked_for(self):
+        with patch("app.services.KioskBroadcast.pusher_configured", return_value=True), patch(
+            "app.services.KioskBroadcast._deliver"
+        ) as deliver:
+            KioskBroadcast.section_changed("latest-news", reveal=True)
+            KioskBroadcast.section_changed("latest-news")
+        first, second = [c.args[0] for c in deliver.call_args_list]
+        self.assertIs(first["reveal"], True)
+        self.assertNotIn("reveal", second)
+
+    def test_a_failed_delivery_is_logged(self):
+        """Swallowed and silent is how lost broadcasts went unnoticed."""
+        with patch("app.services.KioskBroadcast.pusher_configured", return_value=True), patch(
+            "app.services.KioskBroadcast._deliver", side_effect=RuntimeError("pusher down")
+        ), patch("app.services.KioskBroadcast.traceback.print_exception") as logged:
+            KioskBroadcast.section_changed("latest-news")
+        logged.assert_called_once()
+
     def test_deliver_uses_the_public_channel_and_event_name(self):
         with patch("app.services.KioskBroadcast.Broadcast.channel") as channel:
             KioskBroadcast._deliver({"section": "about-lspu", "stamp": 5})
@@ -41,7 +59,7 @@ class KioskBroadcastServiceTestCase(TestCase):
         with patch("app.services.KioskBroadcast.pusher_configured", return_value=True), patch(
             "app.services.KioskBroadcast._deliver"
         ) as deliver:
-            self.assertFalse(KioskBroadcast.section_changed("org-chart"))
+            self.assertFalse(KioskBroadcast.section_changed("campus-map"))
         deliver.assert_not_called()
 
     def test_pusher_configured_reads_broadcast_config(self):

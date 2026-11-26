@@ -9,6 +9,7 @@ from masonite.views import View
 
 from app.models.Organization import Organization
 from app.models.Member import Member
+from app.services import DashboardBroadcast, KioskBroadcast
 from app.services.AjaxResponses import wants_json, json_success, json_errors
 from app.services.FileVerificationService import FileVerificationService
 from app.services.OrgBoardTree import (
@@ -257,6 +258,8 @@ class OrgBoardController(Controller):
                 "sort_order": sort_order,
             })
 
+            KioskBroadcast.section_changed("org-chart")
+            DashboardBroadcast.changed("org-board-members")
             if is_ajax:
                 payload = self._organization_payload(organization.id)
                 payload["member"] = member_node(member)
@@ -303,6 +306,8 @@ class OrgBoardController(Controller):
 
         try:
             self._renumber_group(group)
+            KioskBroadcast.section_changed("org-chart")
+            DashboardBroadcast.changed("org-board-members")
             return json_success(
                 response,
                 payload=self._organization_payload(organization_id),
@@ -426,6 +431,8 @@ class OrgBoardController(Controller):
                     )
                 )
 
+            KioskBroadcast.section_changed("org-chart")
+            DashboardBroadcast.changed("org-board-members")
             payload = self._organization_payload(target_organization_id)
             payload["moved_organization"] = target_organization_id != source_organization_id
             return json_success(response, payload=payload, messages=["Member updated."])
@@ -455,6 +462,8 @@ class OrgBoardController(Controller):
             member.photo_path = photo_path
             member.save()
 
+            KioskBroadcast.section_changed("org-chart")
+            DashboardBroadcast.changed("org-board-members")
             return json_success(
                 response,
                 payload={
@@ -493,6 +502,8 @@ class OrgBoardController(Controller):
 
             member.delete()
 
+            KioskBroadcast.section_changed("org-chart")
+            DashboardBroadcast.changed("org-board-members")
             payload = self._organization_payload(organization_id)
             payload["promoted"] = len(subordinates)
             return json_success(response, payload=payload, messages=["Member removed."])
@@ -540,6 +551,8 @@ class OrgBoardController(Controller):
         try:
             organization = Organization.create({"name": name, "kind": kind})
 
+            KioskBroadcast.section_changed("org-chart")
+            DashboardBroadcast.changed("org-board-organizations", "org-board-members")
             if is_ajax:
                 return json_success(
                     response,
@@ -596,6 +609,8 @@ class OrgBoardController(Controller):
             organization.kind = kind
             organization.save()
 
+            KioskBroadcast.section_changed("org-chart")
+            DashboardBroadcast.changed("org-board-organizations", "org-board-members")
             if is_ajax:
                 return json_success(
                     response,
@@ -644,6 +659,8 @@ class OrgBoardController(Controller):
             name = organization.name
             organization.delete()
 
+            KioskBroadcast.section_changed("org-chart")
+            DashboardBroadcast.changed("org-board-organizations", "org-board-members")
             if is_ajax:
                 return json_success(
                     response,

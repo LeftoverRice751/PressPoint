@@ -240,7 +240,7 @@ class StoreEditTestCase(_StoreCase):
         self.assertEqual(record.status, "draft")
         record.save.assert_called_once()
         self.cache.forget.assert_called_once()
-        self.changed.assert_called_once_with("latest-news")
+        self.changed.assert_called_once_with("latest-news", reveal=False)
 
     def test_resubmitting_clears_the_rejection(self):
         record = _existing(status="draft", rejection_reason="Needs a source")

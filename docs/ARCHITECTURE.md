@@ -269,8 +269,26 @@ JSON responses report `broadcast: true/false`.
 | `editorial` | `play-video` | `EditorialController` (only local `/storage/` paths) |
 | `flash-updates-channel` | `new-news` | `NewsController` on publish |
 
-A self-hosted WebSocket replacement is specified in
-`docs/superpowers/specs/2026-09-10-kiosk-live-updates-design.md`.
+A self-hosted WebSocket replacement (Soketi behind nginx) is specified in
+`docs/superpowers/specs/2026-09-10-kiosk-live-updates-design.md`, but was never
+deployed. Production uses hosted pusher.com (`PUSHER_HOST` empty). The kiosk
+and dashboard clients both honour `PUSHER_HOST`, so moving is a configuration
+change plus an nginx WebSocket location.
+
+**CMS dashboards.** These use private channels, unlike the kiosk's public ones:
+
+| Channel | Subscribers | Sections signalled |
+|---|---|---|
+| `private-gears-staff` | any signed-in account | events, archives, videos, org board, editor overview, notice sections |
+| `private-gears-admin` | role `admin` | review, admin-stats, editors |
+| `private-gears-superadmin` | role `superadmin` | sa-stats, sa-accounts |
+| `private-user-<id>` | that account | post-library, notifications |
+
+- The event `dashboard.changed` carries `{"sections": [...]}` only, and the page refetches through `/gears/dashboard/fragment/@section`.
+- Subscriptions are signed by `POST /gears/realtime/auth`.
+- The stamp poll remains as catch-up: 60s while connected, 20s while not, and immediately after a reconnect.
+- Health checks: `GET /gears/realtime/health` (broker, admins only) and `DashboardLive.selfTest()` (browser end to end).
+- See `docs/realtime-operations.md`.
 
 ---
 

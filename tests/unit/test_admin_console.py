@@ -198,8 +198,12 @@ class ConsoleTemplateTestCase(TestCase):
     def test_review_panel_carries_the_live_hooks(self):
         html = self._render(stories=[_story(1)])
         self.assertIn('data-live-section="review"', html)
-        self.assertIn('data-live-target="[data-review-queue-host]"', html)
-        self.assertIn("data-review-queue-host", html)
+        # The host itself is the swap target. This used to assert the
+        # attribute data-live-target="[data-review-queue-host]" on the section,
+        # a selector dashboard-live.js never read; see
+        # test_dashboard_section_roles.LiveTargetNestingTestCase.
+        self.assertIn("data-review-queue-host data-live-target", html)
+        self.assertNotIn('data-live-target="[', html)
 
     def test_preview_modal_sits_outside_the_live_refreshed_host(self):
         """The preview is a centred <dialog>, and it lives OUTSIDE

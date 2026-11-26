@@ -97,7 +97,7 @@ async function boot({ video = true, currentSection = 'latest-news', pusher = fal
     clearInterval() {},
     location: { protocol: 'https:' },
     __kioskPlaySrc: () => { order.push('PLAY_VIDEO'); },
-    __kioskCloseVideo: () => {},
+    __kioskCloseVideo: () => { order.push('CLOSE_VIDEO'); },
     __kioskContent: {
       defaultId: () => 'latest-news',
       current: () => currentSection,
@@ -140,7 +140,7 @@ async function boot({ video = true, currentSection = 'latest-news', pusher = fal
     }
   }
 
-  return { created, posted, contentCalls, attractEl, attractHost, advance, order, socket, fetched };
+  return { listeners, created, posted, contentCalls, attractEl, attractHost, advance, order, socket, fetched };
 }
 
 test('the shell builds the live gate with its five effects', async () => {
@@ -232,4 +232,63 @@ test('onCatchUp refetches the flash ticker, which lost the same broadcasts', asy
   await new Promise((r) => setImmediate(r));
   const after = fetched.filter((u) => u === '/kiosk/flash-updates').length;
   assert.equal(after, before + 1);
+});
+
+// ---------------------------------------------------------------------------
+// A published post over the idle video: news for 60s, then the video again.
+// ---------------------------------------------------------------------------
+
+const PREVIEW_MS = 60 * 1000;
+
+test('previewNews swaps the video for the news, then puts the video back', async () => {
+  const { created, attractEl, order, advance } = await boot({ video: true });
+  advance(IDLE_MS);
+  created.deps.previewNews();
+  assert.equal(created.deps.attractMode(), 'newsletter');
+  assert.equal(attractEl.hidden, false);
+  assert.ok(order.includes('CLOSE_VIDEO'), 'the video is closed, or it would cover the news');
+  advance(PREVIEW_MS - 1);
+  assert.equal(created.deps.attractMode(), 'newsletter');
+  advance(1);
+  assert.equal(created.deps.attractMode(), 'video');
+  assert.equal(attractEl.hidden, true);
+  assert.equal(order.filter((o) => o === 'PLAY_VIDEO').length, 2);
+});
+
+test('a second published post restarts the 60 seconds', async () => {
+  const { created, advance } = await boot({ video: true });
+  advance(IDLE_MS);
+  created.deps.previewNews();
+  advance(PREVIEW_MS - 1000);
+  created.deps.reloadAttract();
+  advance(PREVIEW_MS - 1000);
+  assert.equal(created.deps.attractMode(), 'newsletter');
+  advance(1000);
+  assert.equal(created.deps.attractMode(), 'video');
+});
+
+test('a touch during the preview wakes the kiosk and the video does not come back over it', async () => {
+  const { created, listeners, order, advance } = await boot({ video: true });
+  advance(IDLE_MS);
+  created.deps.previewNews();
+  listeners.document.keydown.forEach((fn) => fn({ type: 'keydown', stopPropagation() {} }));
+  assert.equal(created.deps.isAttract(), false);
+  const plays = order.filter((o) => o === 'PLAY_VIDEO').length;
+  advance(IDLE_MS - 1);
+  assert.equal(order.filter((o) => o === 'PLAY_VIDEO').length, plays);
+});
+
+test('previewNews does nothing while a visitor is using the kiosk', async () => {
+  const { created, attractEl } = await boot({ video: true });
+  created.deps.previewNews();
+  assert.equal(attractEl.hidden, true);
+  assert.equal(created.deps.isAttract(), false);
+});
+
+test('quietMs is zero at a touch, whether on the shell or relayed from the frame', async () => {
+  const { created, listeners } = await boot();
+  for (const type of ['pointerdown', 'kiosk-content:activity']) {
+    listeners.document[type].forEach((fn) => fn({ type }));
+    assert.ok(created.deps.quietMs() < 1000, type);
+  }
 });

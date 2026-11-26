@@ -22,6 +22,22 @@ def _stub_kiosk_broadcast_delivery():
 
 
 @pytest.fixture(autouse=True)
+def _stub_dashboard_broadcast_delivery():
+    """Same reason, for the CMS dashboards' channel (app/services/DashboardBroadcast.py).
+
+    Its client is a plain pusher.Pusher rather than the Masonite driver, so the
+    stub above does not cover it. Stubbing the constructor covers changed(),
+    selftest() and broker_probe() at once. RUN_INLINE makes delivery
+    synchronous, so a test that patches `_deliver` sees the call without racing
+    a daemon thread.
+    """
+    with patch("app.services.DashboardBroadcast.pusher.Pusher"), patch(
+        "app.services.DashboardBroadcast.RUN_INLINE", True
+    ):
+        yield
+
+
+@pytest.fixture(autouse=True)
 def _stub_audit_log_writes():
     """Keep test actions out of the production audit trail.
 

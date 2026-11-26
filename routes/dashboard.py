@@ -7,6 +7,14 @@ ROUTES = [
     Route.get("/gears/dashboard", "gears.DashboardController@show").name("gears.dashboard").middleware("auth"),
     Route.get("/gears/dashboard/fragment/@section", "gears.DashboardController@fragment").name("gears.dashboard.fragment").middleware("auth"),
     Route.get("/gears/dashboard/stamps", "gears.DashboardController@stamps").name("gears.dashboard.stamps").middleware("auth"),
+    # Live updates for the CMS (app/services/DashboardBroadcast.py). pusher-js
+    # asks /auth before each private subscription; it signs only channels the
+    # caller's role and id allow. Its own throttle bucket: one page load spends
+    # two or three, and a campus NAT puts every editor behind one address.
+    Route.post("/gears/realtime/auth", "gears.RealtimeController@auth").name("realtime.auth").middleware("auth", "throttle:realtime-auth"),
+    Route.post("/gears/realtime/self-test", "gears.RealtimeController@self_test").name("realtime.self-test").middleware("auth", "throttle:realtime-auth"),
+    # Admin or super admin, checked in the controller: no middleware admits both.
+    Route.get("/gears/realtime/health", "gears.RealtimeController@health").name("realtime.health").middleware("auth"),
     Route.post("/videos/dashboard", "gears.VideoController@upload").name("video.upload").middleware("auth"),
     Route.delete("/videos/dashboard/@id", "gears.VideoController@destroy").name("video.destroy").middleware("auth"),
     Route.post("/videos/dashboard/@id/idle", "gears.VideoController@set_idle").name("video.idle.set").middleware("auth"),

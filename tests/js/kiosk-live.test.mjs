@@ -125,7 +125,7 @@ test('ignores an event whose stamp is not newer than the last applied', () => {
 
 test('ignores unknown sections and malformed payloads', () => {
   const { live, calls, timers } = boot();
-  live.onEvent({ section: 'org-chart', stamp: 10 });
+  live.onEvent({ section: 'campus-map', stamp: 10 });
   live.onEvent({ section: 'latest-news' });
   live.onEvent(null);
   live.onEvent({ section: 'latest-news', stamp: 'soon' });
@@ -266,7 +266,7 @@ test('budget: DEBOUNCE_MS in the source is still the budget these tests assume',
 // socket that comes BACK has to assume it missed everything.
 // ---------------------------------------------------------------------------
 
-const ALL = ['latest-news', 'about-lspu', 'gears-archive'];
+const ALL = ['latest-news', 'about-lspu', 'gears-archive', 'org-chart', 'virtual-tour'];
 
 test('reconnect: the first connect is a boot, not a recovery', () => {
   const { live, calls, timers } = boot({ attract: true });
@@ -315,7 +315,7 @@ test('reconnect: staying connected never triggers a catch-up', () => {
 
 test('reconnect: a flapping link catches up once per cooldown, then once more after it', () => {
   // Campus Wi-Fi can drop for seconds at a time, repeatedly. Each catch-up
-  // throws away the three sections' cached media (~35 MB between them) to be
+  // throws away every section's cached media (~35 MB between them) to be
   // fetched again, so a flap must not turn into a refetch every few seconds.
   // A drop during the cooldown still can't be ignored -- a broadcast may have
   // been lost in it -- so it is owed one trailing catch-up when the cooldown ends.
@@ -323,18 +323,18 @@ test('reconnect: a flapping link catches up once per cooldown, then once more af
   live.onConnectionState('connected');
   live.onConnectionState('unavailable');
   live.onConnectionState('connected');
-  assert.equal(calls.evict.length, 3);
+  assert.equal(calls.evict.length, ALL.length);
 
   live.onConnectionState('unavailable');
   assert.equal(live.onConnectionState('connected'), false, 'within cooldown: deferred');
   live.onConnectionState('unavailable');
   live.onConnectionState('connected');
-  assert.equal(calls.evict.length, 3, 'no second eviction inside the cooldown');
+  assert.equal(calls.evict.length, ALL.length, 'no second eviction inside the cooldown');
 
   const trailing = [...timers.values()].filter((t) => t.ms === COOLDOWN_MS);
   assert.equal(trailing.length, 1, 'exactly one trailing catch-up is owed');
   trailing[0].fn();
-  assert.equal(calls.evict.length, 6, 'the trailing catch-up evicts all three again');
+  assert.equal(calls.evict.length, 2 * ALL.length, 'the trailing catch-up evicts them all again');
 });
 
 const COOLDOWN_MS = Number(/var CATCHUP_COOLDOWN_MS = (\d+);/.exec(SOURCE)?.[1]);
@@ -364,4 +364,129 @@ test('reconnect: every catch-up, trailing one included, calls onCatchUp', () => 
   assert.equal(catchUps, 1, 'deferred inside the cooldown');
   timers.find((t) => t.ms === COOLDOWN_MS).fn();
   assert.equal(catchUps, 2, 'the trailing catch-up refreshes the ticker too');
+});
+
+// ---------------------------------------------------------------------------
+// Reveal: a PUBLISHED post interrupts the idle video. Draft saves and
+// submissions broadcast latest-news too and must not.
+// ---------------------------------------------------------------------------
+
+function bootUse({ attract = false, mode = null, onScreen = 'latest-news' } = {}) {
+  const window = {};
+  new Function('window', SOURCE)(window);
+  let now = 0; let nextId = 1; const timers = new Map();
+  const state = { attract, mode, lastTouch: 0, onScreen };
+  const calls = { reload: [], previews: 0, attract: 0 };
+  const live = window.__kioskLiveCreate({
+    evict() {},
+    reloadContent: (s) => { if (s !== state.onScreen) return false; calls.reload.push({ s, at: now }); return true; },
+    reloadAttract: () => { calls.attract += 1; },
+    previewNews: () => { calls.previews += 1; },
+    quietMs: () => now - state.lastTouch,
+    isAttract: () => state.attract,
+    attractMode: () => state.mode,
+    setTimeout: (fn, ms) => { const id = nextId++; timers.set(id, { fn, due: now + ms }); return id; },
+    clearTimeout: (id) => timers.delete(id),
+  });
+  function advanceTo(t) {
+    for (;;) {
+      const due = [...timers].filter(([, x]) => x.due <= t).sort((a, b) => a[1].due - b[1].due)[0];
+      if (!due) break;
+      timers.delete(due[0]); now = due[1].due; due[1].fn();
+    }
+    now = t;
+  }
+  return { live, calls, state, timers, advanceTo, touch: () => { state.lastTouch = now; } };
+}
+
+test('reveal: a published post previews the news over the idle video', () => {
+  const { live, calls, advanceTo } = bootUse({ attract: true, mode: 'video' });
+  live.onEvent({ section: 'latest-news', stamp: 1, reveal: true });
+  advanceTo(BUDGET_MS);
+  assert.equal(calls.previews, 1);
+});
+
+test('reveal: a draft save never interrupts the video', () => {
+  const { live, calls, advanceTo } = bootUse({ attract: true, mode: 'video' });
+  live.onEvent({ section: 'latest-news', stamp: 1 });
+  advanceTo(BUDGET_MS);
+  assert.equal(calls.previews, 0);
+});
+
+test('reveal: survives a plain event landing inside the same debounce', () => {
+  const { live, calls, advanceTo } = bootUse({ attract: true, mode: 'video' });
+  live.onEvent({ section: 'latest-news', stamp: 1, reveal: true });
+  live.onEvent({ section: 'latest-news', stamp: 2 });
+  advanceTo(BUDGET_MS);
+  assert.equal(calls.previews, 1);
+  live.onEvent({ section: 'latest-news', stamp: 3 });
+  advanceTo(BUDGET_MS * 3);
+  assert.equal(calls.previews, 1, 'and is spent once');
+});
+
+test('reveal: only latest-news can interrupt the video', () => {
+  const { live, calls, advanceTo } = bootUse({ attract: true, mode: 'video' });
+  live.onEvent({ section: 'about-lspu', stamp: 1, reveal: true });
+  advanceTo(BUDGET_MS);
+  assert.equal(calls.previews, 0);
+});
+
+// ---------------------------------------------------------------------------
+// In use: Latest News and the Org Board refresh after 5s without a touch.
+// ---------------------------------------------------------------------------
+
+test('in use: the section on screen reloads 5s after the last touch, not before', () => {
+  const { live, calls, advanceTo, touch } = bootUse();
+  advanceTo(10000); touch();
+  live.onEvent({ section: 'latest-news', stamp: 1 });
+  advanceTo(14999);
+  assert.deepEqual(calls.reload, []);
+  advanceTo(15000);
+  assert.deepEqual(calls.reload, [{ s: 'latest-news', at: 15000 }]);
+  assert.deepEqual(live.dirty(), [], 'applied, so attract has nothing to flush');
+});
+
+test('in use: every touch pushes the reload back', () => {
+  const { live, calls, advanceTo, touch } = bootUse();
+  live.onEvent({ section: 'latest-news', stamp: 1 });
+  advanceTo(4000); touch();
+  advanceTo(8000); touch();
+  advanceTo(12999);
+  assert.deepEqual(calls.reload, []);
+  advanceTo(13000);
+  assert.equal(calls.reload.length, 1);
+});
+
+test('in use: the org board refreshes too', () => {
+  const { live, calls, advanceTo } = bootUse({ onScreen: 'org-chart' });
+  live.onEvent({ section: 'org-chart', stamp: 1 });
+  advanceTo(6000);
+  assert.equal(calls.reload.length, 1);
+});
+
+test('in use: archives, About and the tour wait for idle so nobody loses their place', () => {
+  for (const s of ['gears-archive', 'about-lspu', 'virtual-tour']) {
+    const { live, calls, advanceTo } = bootUse({ onScreen: s });
+    live.onEvent({ section: s, stamp: 1 });
+    advanceTo(120000);
+    assert.deepEqual(calls.reload, [], s);
+    assert.deepEqual(live.dirty(), [s]);
+  }
+});
+
+test('in use: a section that is not on screen does not poll', () => {
+  const { live, timers, advanceTo } = bootUse({ onScreen: 'gears-archive' });
+  live.onEvent({ section: 'latest-news', stamp: 1 });
+  advanceTo(6000);
+  assert.equal(timers.size, 0);
+});
+
+test('in use: attract flushing first cancels the pending quiet check', () => {
+  const { live, calls, state, advanceTo } = bootUse();
+  live.onEvent({ section: 'latest-news', stamp: 1 });
+  advanceTo(2000);
+  state.attract = true; state.mode = 'video';
+  live.onAttract({ contentJustNavigated: false });
+  advanceTo(20000);
+  assert.equal(calls.reload.length, 1, 'flushed once, not reloaded again');
 });

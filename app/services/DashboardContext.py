@@ -388,6 +388,42 @@ def overview_context():
     }
 
 
+def editor_overview_context():
+    """The Overview tab as its live fragment renders it: overview_context()
+    plus the Locations card, which the full page gets from locations_context()
+    but which a refresh should not pay for with every location row."""
+    context = overview_context()
+    try:
+        context["location_count"] = Locations.count() or 0
+    except Exception:
+        context["location_count"] = 0
+    return context
+
+
+def _role_of(user):
+    return (getattr(user, "role", "") or "").strip().lower()
+
+
+def editors_context():
+    """The admin console's editor accounts (role == editor, any casing)."""
+    try:
+        rows = User.all() or []
+    except Exception:
+        rows = []
+    return {"users": [row for row in rows if _role_of(row) == "editor"]}
+
+
+def super_admin_accounts_context():
+    """Every account a super admin may manage. Super admins never see or act on
+    a peer's account, so they are filtered out here, the one place both the
+    page and its live fragment read."""
+    try:
+        rows = User.all() or []
+    except Exception:
+        rows = []
+    return {"users": [row for row in rows if _role_of(row) != "superadmin"]}
+
+
 # ===== composition =====
 
 #: Sections a fragment request may ask for, mapped to their context builder.

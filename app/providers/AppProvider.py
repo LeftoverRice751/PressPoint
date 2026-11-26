@@ -2,6 +2,7 @@ from masonite.providers import Provider
 from masonite.facades import RateLimiter
 from masonite.views import View
 
+from app.broadcast_drivers import FreshConnectionPusherDriver
 from app.cache_drivers import LockingFileDriver
 from app.exceptions.Handler import Handler
 from app.exceptions.InvalidCSRFTokenHandler import InvalidCSRFTokenHandler
@@ -9,7 +10,7 @@ from app.rate_limiters import GuestAuthLimiter
 from app.security_headers import csp_nonce
 from app.session_drivers import SlotCookieSessionDriver
 from app.tab_slots import current_slot
-from app.services import Branding, Profiles
+from app.services import Branding, DashboardBroadcast, Profiles
 from app.services.AssetVersion import asset_url
 from app.services.ImageDerivatives import news_image
 
@@ -30,6 +31,12 @@ class AppProvider(Provider):
         # increment is an unlocked read-modify-write; see app/cache_drivers.py.
         self.application.make("cache").add_driver(
             "file", LockingFileDriver(self.application)
+        )
+
+        # Same again for Pusher: upstream reuses one HTTP connection per worker, and a
+        # quiet one dies unnoticed and loses the event. See app/broadcast_drivers.py.
+        self.application.make("broadcast").add_driver(
+            "pusher", FreshConnectionPusherDriver(self.application)
         )
 
         # Same trick as the cache driver above, one provider along: replace the
@@ -89,6 +96,10 @@ class AppProvider(Provider):
         # request's nonce into every later render, and a reused nonce is a
         # defeated nonce -- injected markup could simply carry it.
         self.application.make(View).share({"csp_nonce": csp_nonce})
+
+        # The CMS push channel's browser settings for shell.html. A function for
+        # the same reason again: the channel list is per user.
+        self.application.make(View).share({"realtime_config": DashboardBroadcast.client_config})
 
         self.application.make(View).share({
             "display_name": Profiles.display_name,
@@ -152,3 +163,10 @@ class AppProvider(Provider):
         RateLimiter.register(
             "archive-pages", GuestAuthLimiter("30/minute", exempt_signed_in=True)
         )
+
+        # Private-channel signing for the CMS push channel, plus its self-test.
+        # Signed-in only (the routes carry "auth"), so this is not a guessing
+        # surface; it caps a reconnect storm. Keyed per address like every bucket,
+        # and the newsroom shares one campus NAT: each tab spends two or three
+        # per (re)connect, so the allowance is sized for a room full of tabs.
+        RateLimiter.register("realtime-auth", GuestAuthLimiter("120/minute"))

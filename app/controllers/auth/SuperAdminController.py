@@ -4,7 +4,7 @@ from masonite.request import Request
 from masonite.response import Response
 from masonite.facades import Hash
 from app.models.User import User
-from app.services import AuditLog, Credentials, DashboardContext, SessionTokens
+from app.services import AuditLog, Credentials, DashboardBroadcast, DashboardContext, SessionTokens
 from app.tab_slots import clear_slot_session, slot_cookie
 
 
@@ -19,10 +19,8 @@ def _is_admin(user):
 
 class SuperAdminController(Controller):
     def show(self, view: View, request: Request):
-        # Super admins never see or act on a peer's account.
-        manageable_users = [
-            user for user in (User.all() or []) if _role_of(user) != "superadmin"
-        ]
+        # Super admins never see or act on a peer's account (filtered there).
+        manageable_users = DashboardContext.super_admin_accounts_context()["users"]
 
         # "current_user" is the key the shared shell partials read.
         context = {
@@ -67,6 +65,8 @@ class SuperAdminController(Controller):
             details={"username": username, "email": email, "role": "admin"},
             request=request,
         )
+        # Every open admin and super admin console lists accounts.
+        DashboardBroadcast.accounts_changed()
 
         if not Credentials.send_credentials(email, username, password):
             return response.redirect(name="auth.super_admin").with_errors([
@@ -113,6 +113,8 @@ class SuperAdminController(Controller):
             details={"username": getattr(user, "username", None)},
             request=request,
         )
+        # Every open admin and super admin console lists accounts.
+        DashboardBroadcast.accounts_changed()
 
         return response.redirect(name="auth.super_admin").with_success([
             "New password sent to {}.".format(email),
@@ -137,6 +139,8 @@ class SuperAdminController(Controller):
                 details={"username": target["username"], "role": target["role"]},
                 request=request,
             )
+            # Every open admin and super admin console lists accounts.
+            DashboardBroadcast.accounts_changed()
 
         return response.redirect(name="auth.super_admin")
 

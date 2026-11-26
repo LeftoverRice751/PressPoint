@@ -192,3 +192,71 @@ class MigrationTest(TestCase):
         self.assertIn("REFERENCES `users`(`id`) ON DELETE SET NULL", sql)
         for column in ("action", "actor_id", "created_at"):
             self.assertIn(f"audit_logs_{column}_index", sql)
+
+
+class RepairMigrationTest(TestCase):
+    """The corrected create migration cannot help a database where the broken run
+    is already recorded: every audit write there failed with MySQL 1364 and
+    record() swallowed it, so the trail stayed empty."""
+
+    INDEXES = {"audit_logs_action_index", "audit_logs_actor_id_index", "audit_logs_created_at_index"}
+
+    def _module(self):
+        import importlib
+
+        return importlib.import_module(
+            "databases.migrations.2026_11_09_000160_repair_audit_logs_table"
+        )
+
+    def _run(self, has_table=True, has_default=False, indexes=(), has_fk=False):
+        module = self._module()
+        ran = []
+
+        class FakeBuilder:
+            def __init__(self, connection=None):
+                pass
+
+            def statement(self, sql, bindings=()):
+                if "information_schema.columns" in sql:
+                    return [{"n": int(has_default)}]
+                if "information_schema.statistics" in sql:
+                    return [{"name": name} for name in indexes]
+                if "information_schema.key_column_usage" in sql:
+                    return [{"n": int(has_fk)}]
+                ran.append(sql)
+
+        migration = module.RepairAuditLogsTable.__new__(module.RepairAuditLogsTable)
+        migration.schema = MagicMock()
+        migration.schema.has_table.return_value = has_table
+        with patch.object(module, "QueryBuilder", FakeBuilder):
+            migration.up()
+        return ran
+
+    def test_the_half_built_table_gets_its_default_indexes_and_foreign_key(self):
+        ran = self._run()
+        sql = "\n".join(ran)
+        self.assertEqual(len(ran), 5)
+        self.assertIn("MODIFY `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP", sql)
+        for name in self.INDEXES:
+            self.assertIn(f"CREATE INDEX {name}", sql)
+        self.assertIn("REFERENCES `users`(`id`) ON DELETE SET NULL", sql)
+
+    def test_a_correct_table_is_left_alone(self):
+        self.assertEqual(self._run(has_default=True, indexes=self.INDEXES, has_fk=True), [])
+
+    def test_only_what_is_missing_is_added(self):
+        ran = self._run(has_default=True, indexes=self.INDEXES - {"audit_logs_action_index"}, has_fk=True)
+        self.assertEqual(len(ran), 1)
+        self.assertIn("CREATE INDEX audit_logs_action_index", ran[0])
+
+    def test_no_table_is_a_no_op(self):
+        self.assertEqual(self._run(has_table=False), [])
+
+    def test_it_sorts_before_the_migration_that_refuses_to_run(self):
+        from pathlib import Path
+
+        names = sorted(p.name for p in Path("databases/migrations").glob("2026_11_09_*.py"))
+        self.assertLess(
+            names.index("2026_11_09_000160_repair_audit_logs_table.py"),
+            names.index("2026_11_09_000200_drop_newsletter_schema.py"),
+        )

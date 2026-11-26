@@ -41,7 +41,8 @@ pytestmark = pytest.mark.usefixtures("actor_may_change_any_story", "preview_alre
 
 _REPO_ROOT = Path(__file__).resolve().parents[2]
 
-FORGET_THEN_BROADCAST = [call.forget(NewsCache.KEY), call.changed("latest-news")]
+# A publish also asks an idle kiosk to show the news over its video.
+FORGET_THEN_REVEAL = [call.forget(NewsCache.KEY), call.changed("latest-news", reveal=True)]
 
 
 @contextmanager
@@ -87,7 +88,7 @@ class NewsWriteOrderTestCase(TestCase):
             NewsController().store(
                 _mock_actor_request(inputs, role="admin"), storage, _mock_response()
             )
-        self.assertEqual(_timeline(parent), FORGET_THEN_BROADCAST)
+        self.assertEqual(_timeline(parent), FORGET_THEN_REVEAL)
 
     def test_destroy(self):
         record = self._record(id=42, image=None)
@@ -95,7 +96,9 @@ class NewsWriteOrderTestCase(TestCase):
             f"{self.MODULE}.News.where", side_effect=_where_side_effect({42: record})
         ):
             NewsController().destroy(_mock_request(params={"id": "42"}), _mock_response())
-        self.assertEqual(_timeline(parent), FORGET_THEN_BROADCAST)
+        self.assertEqual(
+            _timeline(parent), [call.forget(NewsCache.KEY), call.changed("latest-news")]
+        )
 
     def test_a_missing_story_neither_forgets_nor_broadcasts(self):
         with _ordered(self.MODULE) as parent, patch(
@@ -118,10 +121,18 @@ class ReviewOrderTestCase(TestCase):
         ):
             where.return_value.first.return_value = record
             ReviewController().approve(_request(role="admin", params={"id": "11"}), _response())
-        self.assertEqual(_timeline(parent), FORGET_THEN_BROADCAST)
+        self.assertEqual(_timeline(parent), FORGET_THEN_REVEAL)
 
 
 class SectionDriftTestCase(TestCase):
+    def test_every_kiosk_socket_keeps_itself_alive(self):
+        """Pusher's default pings after 120s of quiet; the path drops a quiet socket
+        after about 60, so a broadcast in between was lost with nobody told."""
+        for name in ("welcome-screen", "welcome-lock", "kiosk"):
+            source = (_REPO_ROOT / f"resources/js/{name}.js").read_text()
+            self.assertIn("activityTimeout: 25000", source, name)
+            self.assertIn("pongTimeout: 8000", source, name)
+
     def test_server_sections_match_the_service_worker_evict_map(self):
         source = (_REPO_ROOT / "resources/js/sw-kiosk.js").read_text()
         block = re.search(r"const EVICT_SECTIONS = \{(.*?)\n\};", source, re.S)

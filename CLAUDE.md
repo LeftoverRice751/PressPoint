@@ -104,6 +104,21 @@ Two shared query helpers live there, and new sections should use them rather tha
 
 Broadcasts are best-effort and never fatal: every call site checks `_pusher_configured()` and swallows exceptions, and the JSON response reports `broadcast: true/false`. Channels in use: `kiosk-channel` (lock/unlock the kiosk), `editorial` (`play-video` push from the dashboard), `flash-updates-channel` (`new-news`, fired by `NewEvent` when an editor saves an event; the kiosk-wide `latest-news` section event is `KioskBroadcast.section_changed`). `EditorialController._sanitize_video_src` only accepts local `/storage/` paths — no absolute URLs.
 
+**The CMS dashboards have their own push channel** (`app/services/DashboardBroadcast.py`; runbook in `docs/realtime-operations.md`). The rules:
+
+- **Signal, never content.** A write calls `DashboardBroadcast.changed(*sections, user_ids=...)`, or `post_changed(author_id)` / `accounts_changed()`. That sends `{"sections": [...]}` on a **private** channel, and the browser refetches through `fragment/@section`.
+- **Channels:**
+  - `private-gears-staff` / `-admin` / `-superadmin`, matched exactly like `AdminMiddleware`/`SuperAdminMiddleware`;
+  - `private-user-<id>`.
+  - Each is signed per subscription by `POST /gears/realtime/auth` (`RealtimeController`).
+  - **Never mount Masonite's `Broadcast.routes()`**: it signs any channel for anyone.
+- **Every controller method that calls `KioskBroadcast.section_changed` must also call `DashboardBroadcast`.** `test_dashboard_broadcast_call_sites.ParityTestCase` enforces it.
+- **Delivery runs on a daemon thread** with its own short-timeout `pusher.Pusher`, never touching the container, so a dead broker never slows a save. `tests/unit/conftest.py` runs it inline and stubs the client, because `.env` holds the production keys.
+- **A new live section touches four maps that must agree:** `FRAGMENTS`, `STAMP_MODELS`, `SECTION_ROLES` (if role-gated) and `DashboardBroadcast.SECTION_AUDIENCE`. Its panel also needs `data-live-section` with a *descendant* `data-live-target`. The admin console once put `data-live-target="<selector>"` on the section itself, and `querySelector` never matches its own element, so every refresh fetched the fragment and discarded it. `LiveTargetNestingTestCase` guards this.
+- **Interactive editors use `data-live-notice` instead of being swapped:** the org-board tree, About LSPU, tour mapping. They are listed in `NOTICE_SECTIONS`.
+- **`stamps()` only returns the sections of the caller's own console** (`DashboardBroadcast.audiences_for`).
+- **The kill switch is `DASHBOARD_REALTIME_ENABLED=false`,** which leaves the 20s poll.
+
 ### Photo posts
 
 The kiosk's Latest News is a stack of single **photo posts**, one square card each, not a newsletter. A post is a `news` row: `title` = headline, `description` = body (plain text, so the flash ticker's `copy` keeps working), `kicker`, `image_crop` JSON `{x, y, zoom}`, `source_lines` JSON, and `expires_at` (aware UTC; the editor types campus-local time). The old `layout_type`/`issue_id`/`category_id`/`dek`/`excerpt` columns may still exist in the live schema but nothing reads or writes them (`databases/schema.sql` shows the post-drop schema; the live DB keeps `issues` and those columns until the drop migration runs), and `News.__fillable__` no longer lists them.
@@ -200,7 +215,7 @@ Editors upload PDFs to the NAS; `ArchiveServices` (PyMuPDF/`fitz`) rasterizes pa
 - Comments in this codebase explain *why*, often citing the bug that motivated the code. Match that register — when you work around a framework quirk, say which one.
 - Editor-facing POST/DELETE endpoints support both AJAX and plain form posts: use `app/services/AjaxResponses.py` (`wants_json` / `json_success` / `json_errors`) so the upload meter gets JSON while the redirect-with-flash path still degrades gracefully.
 - Uploaded files are validated by magic bytes (`FileVerificationService`, via `ImageUploads.read_upload`), never by the browser-supplied filename. Use `verify_audio()` for audio: libmagic reports some ID3-tagged MP3s as `application/octet-stream`.
-- The branding panel is admin-only and lives on `gears/admin-console.html`; the `review` and `admin-stats` fragments are admin-only too (`DashboardController._ADMIN_ONLY_SECTIONS`).
+- The branding panel is admin-only and lives on `gears/admin-console.html`; the `review`, `admin-stats` and `editors` fragments are admin-only, and `sa-stats`/`sa-accounts` are super-admin-only (`DashboardController.SECTION_ROLES`).
 - Site-wide settings go through the service that owns the key (e.g. `Branding.set_logo`), not direct `SiteSetting` writes. `site_logo()` is shared into every template by `AppProvider`.
 - The MySQL schema has drifted from `databases/migrations/` — check the live table (or `databases/schema.sql`, which is a dump of it) before trusting a migration file for column names.
 - UI styling: solid/flat colors, no gradients.

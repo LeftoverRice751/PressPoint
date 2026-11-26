@@ -1,0 +1,40 @@
+{#
+    The super admin overview's eight count tiles. Included by
+    auth/super_admin.html and re-rendered alone by
+    DashboardController.fragment("sa-stats").
+    Context: DashboardContext.super_admin_stats() -- eight aggregates, no rows.
+#}
+      <div class="stats-grid stats-grid--four">
+        <article class="stat-card stat-card--blue">
+          <div class="stat-card__label">Admins</div>
+          <div class="stat-card__value">{{ admin_count or 0 }}</div>
+        </article>
+        <article class="stat-card stat-card--orange">
+          <div class="stat-card__label">Editors</div>
+          <div class="stat-card__value">{{ editor_count or 0 }}</div>
+        </article>
+        <article class="stat-card stat-card--green">
+          <div class="stat-card__label">Published News</div>
+          <div class="stat-card__value">{{ published_news or 0 }}</div>
+        </article>
+        <article class="stat-card stat-card--blue">
+          <div class="stat-card__label">Total News</div>
+          <div class="stat-card__value">{{ total_news or 0 }}</div>
+        </article>
+        <article class="stat-card stat-card--orange">
+          <div class="stat-card__label">Events</div>
+          <div class="stat-card__value">{{ total_events or 0 }}</div>
+        </article>
+        <article class="stat-card stat-card--green">
+          <div class="stat-card__label">Archives</div>
+          <div class="stat-card__value">{{ total_archives or 0 }}</div>
+        </article>
+        <article class="stat-card stat-card--blue">
+          <div class="stat-card__label">Newsletters</div>
+          <div class="stat-card__value">{{ total_newsletters or 0 }}</div>
+        </article>
+        <article class="stat-card stat-card--orange">
+          <div class="stat-card__label">Locations</div>
+          <div class="stat-card__value">{{ location_count or 0 }}</div>
+        </article>
+      </div>

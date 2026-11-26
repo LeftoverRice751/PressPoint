@@ -10,7 +10,7 @@ from masonite.views import View
 
 from app.models.AboutMilestone import AboutMilestone
 from app.models.AboutSection import AboutSection
-from app.services import AboutValues, KioskBroadcast
+from app.services import AboutValues, DashboardBroadcast, KioskBroadcast
 from app.services.AboutContent import (
     AboutContent,
     EDITABLE_SLUGS,
@@ -50,6 +50,8 @@ def _drop_stale_hymn_videos(nas_dir, keep):
 def _about_changed():
     # Every About write ends here; the kiosk page is served stale-while-revalidate.
     KioskBroadcast.section_changed("about-lspu")
+    # Other editors with the About editor open get an "updated elsewhere" notice.
+    DashboardBroadcast.changed("about-lspu")
 
 
 def _editor_redirect(response: Response):

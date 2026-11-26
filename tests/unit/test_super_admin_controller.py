@@ -47,11 +47,12 @@ class SuperAdminListTestCase(TestCase):
             _make_user(2, "ann", "ann@example.com", "admin"),
             _make_user(3, "ed", "ed@example.com", "editor"),
         ]
-        with patch("app.controllers.auth.SuperAdminController.User") as MockUser, patch(
-            "app.controllers.auth.SuperAdminController.DashboardContext"
-        ) as MockContext:
+        # The filter lives in DashboardContext.super_admin_accounts_context(),
+        # shared with the live "sa-accounts" fragment, so the model is patched there.
+        with patch("app.services.DashboardContext.User") as MockUser, patch(
+            "app.services.DashboardContext.super_admin_stats", return_value={}
+        ):
             MockUser.all.return_value = users
-            MockContext.super_admin_stats.return_value = {}
             context = SuperAdminController().show(_mock_view(), _mock_request())
 
         self.assertEqual({user.id for user in context["users"]}, {2, 3})
@@ -61,11 +62,12 @@ class SuperAdminListTestCase(TestCase):
             _make_user(1, "root", "root@example.com", "SuperAdmin"),
             _make_user(2, "pad", "pad@example.com", "  SUPERADMIN  "),
         ]
-        with patch("app.controllers.auth.SuperAdminController.User") as MockUser, patch(
-            "app.controllers.auth.SuperAdminController.DashboardContext"
-        ) as MockContext:
+        # The filter lives in DashboardContext.super_admin_accounts_context(),
+        # shared with the live "sa-accounts" fragment, so the model is patched there.
+        with patch("app.services.DashboardContext.User") as MockUser, patch(
+            "app.services.DashboardContext.super_admin_stats", return_value={}
+        ):
             MockUser.all.return_value = users
-            MockContext.super_admin_stats.return_value = {}
             context = SuperAdminController().show(_mock_view(), _mock_request())
 
         self.assertEqual(context["users"], [])

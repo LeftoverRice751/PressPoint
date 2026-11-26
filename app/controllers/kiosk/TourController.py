@@ -4,6 +4,7 @@ from masonite.response import Response
 
 from app.models.Locations import Locations
 from app.models.TourScenes import TourScenes
+from app.services import DashboardBroadcast, KioskBroadcast
 from app.services.TourScenesCatalog import TourScenesCatalog
 
 
@@ -76,6 +77,8 @@ class TourController(Controller):
                 }
             )
 
+        KioskBroadcast.section_changed("virtual-tour")
+        DashboardBroadcast.changed("tour-scenes")
         return response.redirect(
             name="gears.dashboard", query_params={"page": "tour-mapping"}
         ).with_success(["Scene mapping saved."])

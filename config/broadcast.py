@@ -15,3 +15,8 @@ BROADCASTS = {
         "ssl": False,
     },
 }
+
+# Kill switch for the CMS dashboards' push channel (app/services/DashboardBroadcast.py).
+# false -> nothing is sent and pages render without realtime settings, so every
+# dashboard falls back to its stamp poll. Needs a gunicorn restart to take effect.
+DASHBOARD_REALTIME = env("DASHBOARD_REALTIME_ENABLED", True)

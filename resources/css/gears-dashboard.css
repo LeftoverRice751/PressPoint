@@ -3376,3 +3376,49 @@ body {
         display: none;
     }
 }
+
+/* ── Live updates (dashboard-live.js) ──────────────────────────────────
+   The "updated elsewhere" banner on an interactive editor, and the one-line
+   connection status on the two consoles. Neutral rule-and-ink rather than
+   the danger red of .dashboard-alert: nothing is wrong, someone else saved.
+   Solid fills only, like the rest of the CMS. */
+.live-notice {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    margin: 0 0 1rem;
+    padding: 0.6rem 0.9rem;
+    border: 1px solid var(--ink-rule-strong);
+    border-left-width: 4px;
+    border-radius: var(--radius-sm);
+    background: var(--surface-sunken);
+    color: var(--ink);
+}
+
+.live-notice__text {
+    font-size: 0.92rem;
+}
+
+.live-status {
+    margin: 0 0 1rem;
+    font-size: 0.85rem;
+    color: var(--ink-muted);
+}
+
+.live-status[data-state="connected"]::before,
+.live-status[data-state="polling"]::before,
+.live-status[data-state="disabled"]::before {
+    content: "";
+    display: inline-block;
+    width: 0.55rem;
+    height: 0.55rem;
+    margin-right: 0.45rem;
+    border-radius: 50%;
+    vertical-align: middle;
+    background: var(--ink-rule-strong);
+}
+
+.live-status[data-state="connected"]::before {
+    background: var(--ink-marigold);
+}

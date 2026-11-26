@@ -8,6 +8,8 @@ from app.services import (
     AdminConsole,
     AuditLog,
     Credentials,
+    DashboardBroadcast,
+    DashboardContext,
     Notifications,
     ReviewQueue,
     SessionTokens,
@@ -24,7 +26,7 @@ class UserController(Controller):
     def view(self, view: View, request: Request):
         """The admin console: counts, the approval queue, editor accounts."""
         user = request.user() or None
-        users = [row for row in (User.all() or []) if _is_editor(row)]
+        users = DashboardContext.editors_context()["users"]
 
         # Panels are tabs, so ?page= is the only way to deep-link one.
         default_page = (request.input("page") or "dashboard").strip() or "dashboard"
@@ -75,6 +77,8 @@ class UserController(Controller):
             details={"username": username, "email": email, "role": "editor"},
             request=request,
         )
+        # Every open admin and super admin console lists accounts.
+        DashboardBroadcast.accounts_changed()
 
         if not Credentials.send_credentials(email, username, password):
             return response.redirect(name="users.view").with_errors([
@@ -103,6 +107,8 @@ class UserController(Controller):
             details={"username": target["username"], "role": "editor"},
             request=request,
         )
+        # Every open admin and super admin console lists accounts.
+        DashboardBroadcast.accounts_changed()
 
         return response.redirect(name="users.view").with_success([
             "Editor account removed.",

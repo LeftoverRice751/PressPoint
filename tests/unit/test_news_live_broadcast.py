@@ -45,7 +45,7 @@ class ReviewBroadcastTestCase(TestCase):
         # Approval is the moment a story becomes publicly visible, so this is
         # the single most consequential site in the feature.
         changed = self._run("approve", self._story(), _request(role="admin", params={"id": "11"}))
-        changed.assert_called_once_with("latest-news")
+        changed.assert_called_once_with("latest-news", reveal=True)
 
     def test_reject_broadcasts_latest_news(self):
         changed = self._run(
@@ -53,7 +53,7 @@ class ReviewBroadcastTestCase(TestCase):
             self._story(),
             _request(role="admin", params={"id": "11"}, inputs={"reason": "Needs a source."}),
         )
-        changed.assert_called_once_with("latest-news")
+        changed.assert_called_once_with("latest-news", reveal=False)
 
     def test_a_refused_decision_broadcasts_nothing(self):
         # Already decided by somebody else: nothing changed, so the kiosk is

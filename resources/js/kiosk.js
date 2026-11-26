@@ -227,7 +227,12 @@ function initKiosk() {
 			return;
 		}
 
-		const pusher = new Pusher(pusherKey, { cluster: cluster });
+		const pusher = new Pusher(pusherKey, {
+			cluster: cluster,
+			// See pusherOptions() in welcome-screen.js.
+			activityTimeout: 25000,
+			pongTimeout: 8000,
+		});
 		const channel = pusher.subscribe('editorial');
 		channel.bind('play-video', function (data) {
 			const raw = data && (data.src || data.file_path);

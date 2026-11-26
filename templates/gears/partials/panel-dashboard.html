@@ -6,61 +6,8 @@
     order it always was; DashboardController.fragment() still re-renders the
     smaller data partials (events-list, post-library, archives-list, videos-list).
 #}
-    <section class="gears-page is-visible" data-page-panel="dashboard" id="panel-dashboard" role="tabpanel" aria-labelledby="nav-dashboard" data-hero-eyebrow="Dashboard" data-hero-title="Real-time overview of your kiosk content" data-hero-subtitle="Manage events, news, campus locations, kiosk videos, and screen control from one place.">
-      <div class="stats-grid">
-        {# total_news / published_news from overview_context(): table-wide
-           counts of `news`. Not total_articles / published_articles (the
-           legacy `Posts` table, which nothing writes any more). #}
-        <article class="stat-card stat-card--blue">
-          <div class="stat-card__label">Total News</div>
-          <div class="stat-card__value">{{ total_news or 0 }}</div>
-        </article>
-
-        <article class="stat-card stat-card--orange">
-          <div class="stat-card__label">Published News</div>
-          <div class="stat-card__value">{{ published_news or 0 }}</div>
-        </article>
-
-        <article class="stat-card stat-card--green">
-          <div class="stat-card__label">Locations</div>
-          <div class="stat-card__value">{{ location_count or 0 }}</div>
-        </article>
-      </div>
-
-      <div class="dashboard-grid">
-        <article class="dashboard-panel" data-section-count="{{ recent_articles|length }}">
-          <div class="panel-header">
-            <div>
-              <p class="panel-header__eyebrow">Latest Publishing</p>
-              <h2 class="panel-header__title">Recent Posts</h2>
-            </div>
-          </div>
-
-          <div class="empty-state" data-empty-state>
-            <div class="empty-state__title">No data available</div>
-            <p class="empty-state__text">Recent posts will appear here as soon as you publish content.</p>
-          </div>
-
-          <div class="recent-list" data-section-content>
-            {% for article in recent_articles %}
-            <article class="recent-item">
-              <div class="recent-item__topline">
-                <div class="recent-item__title">{{ article.title }}</div>
-                <span class="status-pill {{ 'status-pill--published' if (article.status or '')|lower == 'published' else 'status-pill--draft' }}">
-                  {{ article.status if article.status else 'draft' }}
-                </span>
-              </div>
-
-              <div class="recent-item__meta">
-                <span>Published: {{ article.published_at if article.published_at else 'Not set' }}</span>
-              </div>
-
-              <p class="recent-item__excerpt">{{ article.excerpt[:160] if article.excerpt else 'No summary available.' }}</p>
-            </article>
-            {% else %}
-            <div class="empty-state empty-state--embedded">No data available.</div>
-            {% endfor %}
-          </div>
-        </article>
+    <section class="gears-page is-visible" data-page-panel="dashboard" data-live-section="editor-overview" id="panel-dashboard" role="tabpanel" aria-labelledby="nav-dashboard" data-hero-eyebrow="Dashboard" data-hero-title="Real-time overview of your kiosk content" data-hero-subtitle="Manage events, news, campus locations, kiosk videos, and screen control from one place.">
+      <div data-live-target>
+        {% include "gears/partials/editor-overview.html" %}
       </div>
     </section>

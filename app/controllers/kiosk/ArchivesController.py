@@ -15,7 +15,7 @@ from app.services.CharterArchive import is_charter_type
 from app.services.StorageRouter import absolute_path, gearsnas_base
 from app.services.PublicUrl import public_url
 from app.services.AjaxResponses import wants_json, json_success, json_errors
-from app.services import KioskBroadcast
+from app.services import DashboardBroadcast, KioskBroadcast
 from app.services.FileVerificationService import FileVerificationService
 
 
@@ -203,6 +203,7 @@ class ArchivesController(Controller):
             Cache.forget(_ARCHIVES_CACHE_KEY)
             # After the eager pre-warm, so a kiosk refresh opens onto readable pages.
             KioskBroadcast.section_changed("gears-archive")
+            DashboardBroadcast.changed("archives", "sa-stats")
 
             if is_ajax:
                 return json_success(response, payload={
@@ -306,6 +307,7 @@ class ArchivesController(Controller):
 
             Cache.forget(_ARCHIVES_CACHE_KEY)
             KioskBroadcast.section_changed("gears-archive")
+            DashboardBroadcast.changed("archives", "sa-stats")
 
             if is_ajax:
                 return json_success(response, messages=["Archive deleted successfully."])

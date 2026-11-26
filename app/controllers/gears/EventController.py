@@ -5,6 +5,7 @@ from masonite.request import Request
 from masonite.response import Response
 
 from app.events.NewEvent import NewEvent
+from app.services import DashboardBroadcast
 from app.services.AjaxResponses import wants_json, json_success, json_errors
 from app.services.ArchiveServices import ArchiveServices
 from app.services.FileVerificationService import FileVerificationService
@@ -77,6 +78,7 @@ class EventController(Controller):
             NewEvent(created_event).fire()
         except Exception:
             pass
+        DashboardBroadcast.changed("events", "sa-stats")
 
         if is_ajax:
             return json_success(response, payload={

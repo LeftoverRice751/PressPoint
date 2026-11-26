@@ -16,7 +16,7 @@ from masonite.views import View
 
 from app.controllers.gears.NewsController import _NEWS_CACHE_KEY
 from app.models.News import News
-from app.services import AuditLog, KioskBroadcast, Notifications, Posts
+from app.services import AuditLog, DashboardBroadcast, KioskBroadcast, Notifications, Posts
 from app.services.AjaxResponses import wants_json, json_success, json_errors
 
 from app.services.ReviewQueue import (
@@ -130,7 +130,7 @@ class ReviewController(Controller):
             )
 
             Cache.forget(_NEWS_CACHE_KEY)
-            KioskBroadcast.section_changed("latest-news")
+            KioskBroadcast.section_changed("latest-news", reveal=approve)
 
             Notifications.notify(
                 getattr(record, "author_id", None),
@@ -143,6 +143,9 @@ class ReviewController(Controller):
                 None if approve else reason,
                 _EDITOR_LINK,
             )
+            # The queue, the tiles, and the author's own library all moved. The
+            # author's bell is signalled by Notifications.notify() itself.
+            DashboardBroadcast.post_changed(getattr(record, "author_id", None))
 
             message = (
                 "Post approved and published."

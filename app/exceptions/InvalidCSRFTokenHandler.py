@@ -19,6 +19,9 @@ same dead end.
 """
 
 
+from app.services.AjaxResponses import wants_json
+
+
 class InvalidCSRFTokenHandler:
     def __init__(self, application):
         self.application = application
@@ -29,6 +32,23 @@ class InvalidCSRFTokenHandler:
 
         response.delete_cookie("SESSID")
         response.delete_cookie("csrf_token")
+
+        # A fetch() caller gets JSON, not the form redirect. fetch follows a
+        # 302 to the Referer's HTML, so the kiosk map's route-session POST
+        # used to see "200 OK, body is a web page", fail to parse it, and show
+        # "Phone link unavailable" with no way to know it should just refresh
+        # its token and retry. 419 is the conventional "session expired"
+        # status. The token is refused exactly as before; only the shape of the
+        # refusal changes.
+        if wants_json(request):
+            return response.json(
+                {
+                    "ok": False,
+                    "error": "csrf",
+                    "errors": ["Your session expired — please try again."],
+                },
+                status=419,
+            )
 
         response.with_errors(["Your session expired — please try again."])
 

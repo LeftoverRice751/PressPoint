@@ -73,6 +73,19 @@
      form and fetch, so two tabs can hold two different accounts. 0 is the
      default single-login case and makes that script a no-op. #}
   data-tab-slot="{{ tab_slot() }}"
+  {# The CMS push channel (app/services/DashboardBroadcast.py). Absent when
+     realtime is off or unconfigured, which leaves dashboard-live.js on its
+     stamp poll alone. The channel list is a convenience: the server still
+     authorizes every subscription at data-realtime-auth-url. #}
+  {%- set realtime = realtime_config() %}
+  {%- if realtime %}
+  data-realtime-key="{{ realtime.key }}"
+  data-realtime-cluster="{{ realtime.cluster }}"
+  data-realtime-host="{{ realtime.host }}"
+  data-realtime-port="{{ realtime.port }}"
+  data-realtime-channels="{{ realtime.channels | join(' ') }}"
+  data-realtime-auth-url="{{ realtime.auth_url }}"
+  {%- endif %}
 {% block shell_data %}{% endblock %}
 >
   {# `id` so the hero's toggle can own this region via aria-controls. The nav
@@ -235,5 +248,8 @@
    only has to sit above its callers -- not be non-deferred. #}
 <script src="{{ asset_url('js/modal-behavior.js') }}" defer></script>
 <script src="{{ asset_url('js/gears-dashboard.js') }}" defer></script>
+{# A DOM-free factory dashboard-live.js builds its socket logic from; it has
+   to run first, and defer keeps the two in document order. #}
+<script src="{{ asset_url('js/dashboard-realtime.js') }}" defer></script>
 <script src="{{ asset_url('js/dashboard-live.js') }}" defer></script>
 {% endblock %}

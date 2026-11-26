@@ -15,6 +15,7 @@ from datetime import datetime
 from app.services.StorageRouter import absolute_path, is_safe_path
 from app.services.AjaxResponses import wants_json, json_success, json_errors
 from app.services.FileVerificationService import FileVerificationService
+from app.services import DashboardBroadcast
 from app.services.KioskBroadcast import pusher_configured as _pusher_configured
 
 
@@ -254,6 +255,8 @@ class VideoController(Controller):
                 getattr(video, "title", None) or title,
             )
 
+            DashboardBroadcast.changed("videos")
+
             if is_ajax:
                 return json_success(response, payload={
                     "video": {
@@ -296,6 +299,8 @@ class VideoController(Controller):
                 return json_errors(response, ["Could not set idle video."], status=500)
             return response.back().with_errors(["Could not set idle video."])
 
+        DashboardBroadcast.changed("videos")
+
         if is_ajax:
             return json_success(response, payload={
                 "video": {
@@ -323,6 +328,8 @@ class VideoController(Controller):
             if is_ajax:
                 return json_errors(response, ["Could not clear idle video."], status=500)
             return response.back().with_errors(["Could not clear idle video."])
+
+        DashboardBroadcast.changed("videos")
 
         if is_ajax:
             return json_success(response, payload={
@@ -367,6 +374,7 @@ class VideoController(Controller):
                     traceback.print_exception(type(exception), exception, exception.__traceback__)
 
         video.delete()
+        DashboardBroadcast.changed("videos")
 
         if is_ajax:
             return json_success(response, messages=["Video deleted."])

@@ -25,9 +25,14 @@ CSP_HEADER = (
     "Content-Security-Policy-Report-Only" if REPORT_ONLY else "Content-Security-Policy"
 )
 
-# The two cross-origin scripts kiosk pages load. Kept in one place because
-# templates/partials/kiosk-sw.html carries the same pair in its CROSS_OK list
-# for the service worker -- if you add a third, add it in both.
+# Cross-origin script hosts. templates/partials/kiosk-sw.html keeps the kiosk's
+# own list (CROSS_OK) for the service worker -- if you add one, add it in both.
+#
+# CDNJS no longer has a caller: it served the qrcodejs build, and QR codes are
+# now drawn by the bundled `qrcode` package (resources/js/kiosk-qr.mjs). It is
+# left in script-src deliberately for one release, so a kiosk still running a
+# cached embed document that references the CDN keeps working until its
+# stale-while-revalidate copy refreshes. Remove it after that.
 CDNJS = "https://cdnjs.cloudflare.com"
 PUSHER_JS = "https://js.pusher.com"
 

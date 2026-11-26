@@ -1,0 +1,66 @@
+{#
+    The super admin's account table. Included by auth/super_admin.html and
+    re-rendered alone by DashboardController.fragment("sa-accounts").
+    Context: DashboardContext.super_admin_accounts_context(), which is where
+    super admin rows are filtered out -- no row here can ever target a peer.
+#}
+        <div class="table-responsive">
+          <table class="events-table events-table--compact" aria-label="Admin and editor accounts">
+            <thead>
+              <tr>
+                <th scope="col">Username</th>
+                <th scope="col">Email</th>
+                <th scope="col">Role</th>
+                <th scope="col">Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {# Super admin accounts are filtered out in super_admin_accounts_context(),
+                 so no row here can ever target a peer. #}
+              {% for user in users %}
+              <tr>
+                <td>{{ user.username }}</td>
+                <td>{{ user.email }}</td>
+                <td>
+                  <span class="sa-role {% if user.role == 'admin' %}sa-role--admin{% endif %}">{{ user.role }}</span>
+                </td>
+                <td>
+                  <div class="sa-row-actions">
+                    {# Credential management is scoped to admins. Editors are
+                       managed from the admin console (/users), and super admin
+                       rows never reach this loop at all. #}
+                    {% if user.role == 'admin' %}
+                    <form action="{{ route('auth.super_admin.reset_password', {'id': user.id}, False) }}" method="post">
+                      {{ csrf_field | safe }}
+                      <button type="submit" class="ghost-button"
+                              data-confirm="{{ user.username }}'s current password stops working immediately. A new one is generated and emailed to {{ user.email }} — it is never shown here."
+                              data-confirm-title="Reset password?"
+                              data-confirm-label="Reset and email"
+                              data-confirm-cancel="Cancel"
+                              data-confirm-danger>Reset password</button>
+                    </form>
+                    {% endif %}
+
+                    <form action="{{ route('auth.super_admin.destroy', {'id': user.id}, False) }}" method="post">
+                      {{ csrf_field | safe }}
+                      <input type="hidden" name="__method" value="DELETE">
+                      <button type="submit" class="ghost-button ghost-button--danger"
+                              data-confirm="This permanently removes {{ user.username }} ({{ user.email }}). Their news stories stay published but lose their author credit."
+                              data-confirm-title="Delete {{ user.username }}?"
+                              data-confirm-label="Delete"
+                              data-confirm-cancel="Keep"
+                              data-confirm-danger>Delete</button>
+                    </form>
+                  </div>
+                </td>
+              </tr>
+              {% else %}
+              <tr>
+                <td colspan="4" class="empty-state empty-state--embedded">
+                  No admin or editor accounts yet. Create an admin to get started.
+                </td>
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>

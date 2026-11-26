@@ -70,9 +70,10 @@
                          '/kiosk/embed/latest-news', '/kiosk/embed/campus-map',
                          '/kiosk/embed/gears-archive', '/kiosk/embed/virtual-tour',
                          '/kiosk/embed/about-lspu', '/kiosk/embed/org-board'];
-    // The two cross-origin scripts kiosk pages load. Cached opaquely.
-    var CROSS_OK = ['https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/',
-                    'https://js.pusher.com/'];
+    // The one cross-origin script kiosk pages load. Cached opaquely. The
+    // qrcodejs build from cdnjs used to be the second; QR codes are now drawn
+    // by the bundled `qrcode` package (resources/js/kiosk-qr.mjs).
+    var CROSS_OK = ['https://js.pusher.com/'];
 
     function keep(href) {
       var u;
